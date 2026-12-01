@@ -998,11 +998,10 @@ function renderChecklist(config, lState) {
     const camBtn = card.querySelector(".btn-cam-item");
     if (camBtn) {
       camBtn.onclick = () => {
-        CapturadorFotosGemba.agregarAArreglo({
-          titulo: `Foto Falla — ${config.nombre}`,
-          subtitulo: `${item.label} • Puedes tomar varias fotos una tras otra`,
-          arregloDestino: r.fotosDataUrl,
-          onActualizar: () => {
+        seleccionarFotosDesdeDispositivo({
+          multiple: true,
+          onFoto: (imgDataUrl) => {
+            r.fotosDataUrl.push(imgDataUrl);
             persistirLocal();
             renderChecklist(config, lState);
           }
