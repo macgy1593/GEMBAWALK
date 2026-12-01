@@ -1148,10 +1148,8 @@ function renderImpresoras(config, lState) {
     };
 
     pCard.querySelector(".btn-cam-contador").onclick = () => {
-      CapturadorFotosGemba.tomarFoto({
-        titulo: `Foto Contador — ${ficha.modelo || "Impresora"}`,
-        subtitulo: `Lugar: ${config.nombre} • Serie: ${ficha.serie || "-"}`,
-        multipleNativo: false,
+      seleccionarFotosDesdeDispositivo({
+        multiple: false,
         onFoto: (imgDataUrl) => {
           inst.fotoContadorDataUrl = imgDataUrl;
           persistirLocal();
@@ -1178,11 +1176,10 @@ function renderImpresoras(config, lState) {
     }
 
     pCard.querySelector(".btn-cam-evidencia").onclick = () => {
-      CapturadorFotosGemba.agregarAArreglo({
-        titulo: `Foto Evidencia — ${ficha.modelo || "Impresora"}`,
-        subtitulo: `Lugar: ${config.nombre} • Puedes tomar varias fotos una tras otra`,
-        arregloDestino: inst.fotosDataUrl,
-        onActualizar: () => {
+      seleccionarFotosDesdeDispositivo({
+        multiple: true,
+        onFoto: (imgDataUrl) => {
+          inst.fotosDataUrl.push(imgDataUrl);
           persistirLocal();
           renderImpresoras(config, lState);
         }
@@ -1209,6 +1206,29 @@ function renderImpresoras(config, lState) {
 
     lista.appendChild(pCard);
   });
+}
+function seleccionarFotosDesdeDispositivo({ multiple = true, onFoto }) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = "image/*";
+  input.multiple = multiple;
+
+  input.onchange = async (e) => {
+    const archivos = Array.from(e.target.files || []);
+    for (const archivo of archivos) {
+      if (!archivo.type.startsWith("image/")) continue;
+      try {
+        const dataUrl = await comprimirImagen(archivo);
+        if (typeof onFoto === "function") {
+          await onFoto(dataUrl);
+        }
+      } catch (err) {
+        console.error("Error al procesar archivo:", err);
+      }
+    }
+  };
+
+  input.click();
 }
 
 // --- FIRMA ---
