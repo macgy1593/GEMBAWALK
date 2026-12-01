@@ -1206,10 +1206,11 @@ function renderImpresoras(config, lState) {
     lista.appendChild(pCard);
   });
 }
-function seleccionarFotosDesdeDispositivo({ multiple = true, onFoto }) {
+function seleccionarFotosDesdeDispositivo({ multiple = false, onFoto }) {
   const input = document.createElement("input");
   input.type = "file";
   input.accept = "image/*";
+  input.capture = "environment";
   input.multiple = multiple;
 
   input.onchange = async (e) => {
@@ -1222,7 +1223,7 @@ function seleccionarFotosDesdeDispositivo({ multiple = true, onFoto }) {
           await onFoto(dataUrl);
         }
       } catch (err) {
-        console.error("Error al procesar archivo:", err);
+        console.error("Error al procesar foto:", err);
       }
     }
   };
