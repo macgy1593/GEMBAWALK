@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GEMBA • Inspección y Control Operativo</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script src="firebase-config.js"></script>
+</head>
+
+<body>
+    <!-- PANTALLA DE ACCESO -->
+    <section id="pantallaLogin" class="login-screen">
+        <div class="login-card">
+            <div class="brand-header">
+                <span class="brand-pill">HPC HAMILTON • GEMBA</span>
+                <h1>Control Operativo por Ubicación</h1>
+                <p>Selecciona tu usuario y turno para iniciar o continuar la ronda.</p>
+            </div>
+
+            <div class="auth-tabs">
+                <button type="button" id="tabIniciarSesion" class="auth-tab active">Iniciar Sesión</button>
+                <button type="button" id="tabRegistrarUsuario" class="auth-tab">Registrar Encargado</button>
+            </div>
+
+            <form id="formLogin" class="auth-form">
+                <div class="field-group">
+                    <label for="loginUsuarioSelect">Encargado / Usuario</label>
+                    <select id="loginUsuarioSelect" required></select>
+                </div>
+                <div class="field-group">
+                    <label for="loginPin">PIN de acceso (4 dígitos)</label>
+                    <input type="password" id="loginPin" maxlength="4" inputmode="numeric" placeholder="••••"
+                        required />
+                </div>
+                <div class="field-group">
+                    <label for="loginTurno">Turno</label>
+                    <select id="loginTurno">
+                        <option value="Mañana">Mañana</option>
+                        <option value="Tarde">Tarde</option>
+                        <option value="Noche">Noche</option>
+                    </select>
+                </div>
+                <button type="submit" class="btn btn-primary btn-full">Entrar a GEMBA</button>
+            </form>
+
+            <form id="formRegistro" class="auth-form hidden">
+                <div class="field-group">
+                    <label for="regNombre">Nombre completo</label>
+                    <input type="text" id="regNombre" placeholder="Ej. Carlos Méndez" required />
+                </div>
+                <div class="field-group">
+                    <label for="regArea">Área base</label>
+                    <select id="regArea">
+                        <option value="Bodega">Bodega</option>
+                        <option value="Outbound">Outbound</option>
+                        <option value="Administración">Administración</option>
+                        <option value="Mezanine">Mezanine</option>
+                        <option value="Servicios Truppen">Servicios Truppen</option>
+                        <option value="Parque Logistico">Parque Logistico</option>
+                    </select>
+                </div>
+                <div class="field-group">
+                    <label for="regPin">Nuevo PIN (4 dígitos)</label>
+                    <input type="password" id="regPin" maxlength="4" inputmode="numeric" placeholder="1234" required />
+                </div>
+                <button type="submit" class="btn btn-blue btn-full">Guardar Encargado</button>
+            </form>
+        </div>
+    </section>
+
+    <!-- APLICACIÓN PRINCIPAL -->
+    <div id="appShell" class="app-shell hidden">
+        <header class="topbar">
+            <div class="topbar-left">
+                <div class="logo-box">GEMBA</div>
+                <div>
+                    <div class="topbar-title">Inspección Operativa — Hamilton</div>
+                    <div class="topbar-sub">
+                        <span id="usuarioActivoLabel">Usuario</span> •
+                        <span id="turnoActivoLabel">Turno</span> •
+                        <span id="fechaHoraActual">--/--/----</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="topbar-right">
+                <span id="modoDatosBadge" class="sync-badge">MODO LOCAL</span>
+                <span id="resumenProgreso" class="progress-badge">0 / 0 ubicaciones listas</span>
+                <button type="button" id="btnGuardarContinuarHeader" class="btn btn-blue btn-sm">Guardar y Continuar
+                    Luego</button>
+                <button type="button" id="btnTerminarRondaHeader" class="btn btn-primary btn-sm">Terminar Ronda</button>
+                <button type="button" id="btnSincronizarNube" class="btn btn-ghost btn-sm">Sincronizar</button>
+                <button type="button" id="btnCambiarUsuario" class="btn btn-ghost btn-sm">Cambiar Usuario</button>
+            </div>
+        </header>
+
+        <div id="bannerRelevo" class="relevo-banner hidden"></div>
+
+        <nav class="main-nav" aria-label="Secciones principales">
+            <button type="button" class="nav-btn active" data-tab="recorrido">1. Ronda por Ubicación</button>
+            <button type="button" class="nav-btn" data-tab="dashboard">2. Dashboard y Métricas</button>
+            <button type="button" class="nav-btn" data-tab="sugerencias">
+                3. Mejoras y Sugerencias <span id="badgeSugerencias" class="pill-count">0</span>
+            </button>
+            <button type="button" class="nav-btn" data-tab="historial">4. Historial y Reportes</button>
+            <button type="button" class="nav-btn" data-tab="catalogo">5. Fichas de Impresoras</button>
+        </nav>
+
+        <main class="main-content">
+            <!-- PESTAÑA 1: RONDA POR UBICACIÓN -->
+            <section id="tab-recorrido" class="tab-panel">
+                <div id="vistaTablero">
+                    <div class="section-header">
+                        <div>
+                            <h2>Ubicaciones del Recorrido</h2>
+                            <p>Toca una ubicación para inspeccionar su checklist, contadores, fotos y firma.</p>
+                        </div>
+                        <div class="header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+                            <button type="button" id="btnGuardarParaDespues" class="btn btn-ghost">Guardar para
+                                Después</button>
+                            <button type="button" id="btnTerminarRondaTablero" class="btn btn-blue">Terminar
+                                Ronda</button>
+                            <button type="button" id="btnIniciarRondaGuiada" class="btn btn-primary">Iniciar Ronda
+                                Guiada</button>
+                        </div>
+                    </div>
+
+                    <div class="legend-bar">
+                        <span><i class="dot sem-verde"></i> Completado</span>
+                        <span><i class="dot sem-amarillo"></i> Pendiente</span>
+                        <span><i class="dot sem-rojo"></i> Alerta / Falla / Tóner</span>
+                    </div>
+
+                    <div id="gridAreas" class="areas-grid"></div>
+                </div>
+
+                <div id="vistaArea" class="hidden">
+                    <div id="barraRondaGuiada" class="guided-bar hidden">
+                        <span id="textoRondaGuiada">Ubicación 1 de 1</span>
+                        <div class="guided-actions">
+                            <button type="button" id="btnAreaAnterior" class="btn btn-ghost btn-sm">← Anterior</button>
+                            <button type="button" id="btnAreaSiguiente" class="btn btn-primary btn-sm">Siguiente
+                                Ubicación →</button>
+                        </div>
+                    </div>
+
+                    <div class="area-topbar">
+                        <div>
+                            <button type="button" id="btnVolver" class="btn btn-ghost btn-sm">← Volver a
+                                Ubicaciones</button>
+                            <h2 id="tituloAreaActual">Ubicación</h2>
+                            <p id="subtituloAreaActual" class="muted-text"></p>
+                        </div>
+                        <div class="area-topbar-right">
+                            <span id="estadoBadgeArea" class="status-pill sem-amarillo">Pendiente</span>
+                            <button type="button" id="btnMarcarTodoOk" class="btn btn-blue btn-sm">Marcar Checklist
+                                OK</button>
+                        </div>
+                    </div>
+
+                    <div class="card-block">
+                        <h3>Checklist de la Ubicación</h3>
+                        <div id="contenedorChecklist" class="checklist-stack"></div>
+                    </div>
+
+                    <div id="bloqueImpresoras" class="card-block hidden">
+                        <div class="area-topbar" style="margin-bottom:10px;">
+                            <div>
+                                <h3 style="margin:0;">Impresoras Asignadas en Esta Ubicación</h3>
+                                <p class="muted-text" style="margin:2px 0 0;">Registra contador, nivel de tóner, fotos
+                                    de contador y fotos de evidencia.</p>
+                            </div>
+                            <button type="button" id="btnAgregarImpresora" class="btn btn-blue btn-sm">+ Agregar Equipo
+                                Adicional</button>
+                        </div>
+                        <div id="listaImpresoras" class="printers-stack"></div>
+                    </div>
+
+                    <div class="card-block">
+                        <h3>Observaciones Generales de la Ubicación</h3>
+                        <div class="field-group">
+                            <label for="obsArea">Notas adicionales o novedades del lugar</label>
+                            <textarea id="obsArea" rows="3"
+                                placeholder="Escribe observaciones generales de esta ubicación..."></textarea>
+                        </div>
+                    </div>
+
+                    <div class="card-block">
+                        <h3 id="tituloFirma">Firma del Encargado</h3>
+                        <div class="field-group">
+                            <label id="labelNombreFirmante" for="nombreEncargado">Nombre del Encargado:</label>
+                            <input type="text" id="nombreEncargado"
+                                placeholder="Nombre de quien valida la inspección" />
+                        </div>
+                        <div class="field-group">
+                            <label>Firma en pantalla:</label>
+                            <canvas id="canvasFirma" width="520" height="150" class="signature-pad"></canvas>
+                            <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap;">
+                                <button type="button" id="btnLimpiarFirma" class="btn btn-ghost btn-sm">Limpiar
+                                    Firma</button>
+                            </div>
+                        </div>
+                        <div style="margin-top:14px;display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;">
+                            <button type="button" id="btnGuardarContinuarArea" class="btn btn-ghost">Guardar y Continuar
+                                Luego</button>
+                            <button type="button" id="btnGuardarArea" class="btn btn-primary">Guardar y Validar
+                                Ubicación ✓</button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- PESTAÑA 2: DASHBOARD Y MÉTRICAS -->
+            <section id="tab-dashboard" class="tab-panel hidden">
+                <div class="section-header">
+                    <div>
+                        <h2>Dashboard Operativo y de Suministros</h2>
+                        <p>Alcance de rondas, alertas de tóner, mejoras semanales y control de equipos.</p>
+                    </div>
+                    <div class="header-actions" style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <button type="button" id="btnToggleListaImpresoras" class="btn btn-blue">▼ Lista de
+                            impresoras</button>
+                    </div>
+                </div>
+
+                <div class="kpi-grid">
+                    <div class="kpi-card">
+                        <div class="kpi-label">Alcance Ronda Actual</div>
+                        <div id="kpiDiarioPct" class="kpi-value">0%</div>
+                        <div id="kpiDiarioSub" class="kpi-sub">0 de 0 ubicaciones</div>
+                        <div class="progress-track">
+                            <div id="barDiario" class="progress-fill"></div>
+                        </div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Promedio Últimos 7 Días</div>
+                        <div id="kpiSemanalPct" class="kpi-value">0%</div>
+                        <div id="kpiSemanalSub" class="kpi-sub">0 rondas</div>
+                        <div class="progress-track">
+                            <div id="barSemanal" class="progress-fill"></div>
+                        </div>
+                    </div>
+                    <div class="kpi-card">
+                        <div class="kpi-label">Promedio Mensual</div>
+                        <div id="kpiMensualPct" class="kpi-value">0%</div>
+                        <div id="kpiMensualSub" class="kpi-sub">0 rondas</div>
+                        <div class="progress-track">
+                            <div id="barMensual" class="progress-fill"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="mini-metrics-grid">
+                    <div class="mini-card">
+                        <span class="mini-num" id="metricRojoHoy">0</span>
+                        <span class="mini-lbl">Ubicaciones en Rojo</span>
+                    </div>
+                    <div class="mini-card">
+                        <span class="mini-num" id="metricCanonCritico">0</span>
+                        <span class="mini-lbl">Canon Tóner Crítico</span>
+                    </div>
+                    <div class="mini-card">
+                        <span class="mini-num" id="metricOtrasMarcasAlerta">0</span>
+                        <span class="mini-lbl">Otras Marcas en Alerta</span>
+                    </div>
+                    <div class="mini-card">
+                        <span class="mini-num" id="metricMejorasSemana">0</span>
+                        <span class="mini-lbl">Mejoras (7 días)</span>
+                    </div>
+                </div>
+
+                <div id="panelListaImpresorasDash" class="card-block hidden">
+                    <div class="area-topbar" style="margin-bottom:8px;">
+                        <div>
+                            <h3 style="margin:0;">Lista de impresoras (Material de apoyo)</h3>
+                            <p class="muted-text" style="margin:2px 0 0;">Consulta rápida de equipos y fichas técnicas
+                                de apoyo.</p>
+                        </div>
+                    </div>
+                    <div id="resumenImpresorasDash" class="stack-list"></div>
+                </div>
+
+                <div class="card-block">
+                    <h3>Consolidado Operativo</h3>
+                    <div id="consolidadoMetricasBox"></div>
+                </div>
+
+                <div class="card-block">
+                    <h3>Puntos Críticos y Alertas de Tóner</h3>
+                    <div id="listaPuntosCriticos" class="stack-list"></div>
+                </div>
+
+                <div class="card-block">
+                    <h3>Mejoras Registradas Esta Semana</h3>
+                    <div id="listaMejorasSemana" class="stack-list"></div>
+                </div>
+            </section>
+
+            <!-- PESTAÑA 3: MEJORAS Y SUGERENCIAS -->
+            <section id="tab-sugerencias" class="tab-panel hidden">
+                <div class="section-header">
+                    <div>
+                        <h2>Mejoras y Sugerencias GEMBA</h2>
+                        <p>Registra oportunidades de mejora por ubicación y haz seguimiento de su estado.</p>
+                    </div>
+                </div>
+
+                <div class="mini-metrics-grid">
+                    <div class="mini-card">
+                        <span class="mini-num" id="sugStatTotal">0</span>
+                        <span class="mini-lbl">Total Registradas</span>
+                    </div>
+                    <div class="mini-card">
+                        <span class="mini-num" id="sugStatSemana">0</span>
+                        <span class="mini-lbl">Esta Semana</span>
+                    </div>
+                    <div class="mini-card">
+                        <span class="mini-num" id="sugStatPendientes">0</span>
+                        <span class="mini-lbl">Pendientes</span>
+                    </div>
+                    <div class="mini-card">
+                        <span class="mini-num" id="sugStatAtendidas">0</span>
+                        <span class="mini-lbl">Atendidas</span>
+                    </div>
+                </div>
+
+                <form id="formSugerencia" class="card-block">
+                    <h3>Nueva Propuesta de Mejora</h3>
+                    <div class="form-row-3">
+                        <div class="field-group">
+                            <label for="sugArea">Ubicación</label>
+                            <select id="sugArea" required></select>
+                        </div>
+                        <div class="field-group">
+                            <label for="sugEncargado">Reportado por</label>
+                            <input type="text" id="sugEncargado" placeholder="Nombre del encargado" required />
+                        </div>
+                        <div class="field-group">
+                            <label for="sugPrioridad">Prioridad</label>
+                            <select id="sugPrioridad">
+                                <option value="Media">Media</option>
+                                <option value="Alta">Alta</option>
+                                <option value="Baja">Baja</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="field-group">
+                        <label for="sugTexto">Descripción de la mejora</label>
+                        <textarea id="sugTexto" rows="2" placeholder="Describe qué mejorar y el beneficio operativo..."
+                            required></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Registrar Mejora</button>
+                </form>
+
+                <div class="card-block">
+                    <h3>Listado de Mejoras</h3>
+                    <div id="listaSugerencias" class="stack-list"></div>
+                </div>
+            </section>
+
+            <!-- PESTAÑA 4: HISTORIAL Y REPORTES -->
+            <section id="tab-historial" class="tab-panel hidden">
+                <div class="section-header">
+                    <div>
+                        <h2>Historial, Reportes y Respaldos</h2>
+                        <p>Genera reportes consolidados, busca registros y administra rondas.</p>
+                    </div>
+                    <div class="header-actions" style="display:flex;flex-wrap:wrap;gap:8px;">
+                        <button type="button" id="btnTerminarRondaHistorial" class="btn btn-blue btn-sm">Terminar
+                            Ronda</button>
+                        <button type="button" id="btnExportarRespaldoJson" class="btn btn-ghost btn-sm">Exportar
+                            JSON</button>
+                        <label class="btn btn-ghost btn-sm" style="cursor:pointer;margin:0;">
+                            Importar JSON
+                            <input type="file" id="inputImportarJson" accept="application/json" class="hidden" />
+                        </label>
+                        <button type="button" id="btnLimpiarTodo" class="btn btn-danger-outline btn-sm">Reiniciar
+                            Ronda</button>
+                    </div>
+                </div>
+
+                <!-- REPORTE UNIFICADO EN UN SOLO SELECTOR + BOTÓN -->
+                <div class="card-block">
+                    <div class="area-topbar" style="margin-bottom:10px;">
+                        <div>
+                            <h3 style="margin:0;">Centro de Reportes Unificado</h3>
+                            <p class="muted-text" style="margin:2px 0 0;">Selecciona el tipo de reporte y ejecuta la
+                                acción en un clic.</p>
+                        </div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+                            <select id="selectorTipoReporte" style="width:auto;min-width:230px;">
+                                <option value="semanal">Reporte Semanal Consolidado</option>
+                                <option value="curso">Resumen de Ronda en Curso</option>
+                                <option value="html">Informe HTML Completo (con fotos y firmas)</option>
+                            </select>
+                            <button type="button" id="btnEjecutarReporte" class="btn btn-primary btn-sm">Generar /
+                                Descargar</button>
+                            <button type="button" id="btnCopiarReporteActual" class="btn btn-blue btn-sm">Copiar
+                                Texto</button>
+                        </div>
+                    </div>
+                    <pre id="visorReporteUnificado" class="report-box"></pre>
+                </div>
+
+                <!-- BUSCADOR DE REPORTES Y REGISTROS -->
+                <div class="card-block">
+                    <div class="area-topbar" style="margin-bottom:10px;">
+                        <div>
+                            <h3 style="margin:0;">Buscador de Reportes y Registros</h3>
+                            <p class="muted-text" style="margin:2px 0 0;">Filtra rondas archivadas, ubicaciones,
+                                impresoras, series, IP o responsables.</p>
+                        </div>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;min-width:260px;">
+                            <input type="text" id="inputBuscadorHistorial"
+                                placeholder="Buscar lugar, modelo, serie, IP, encargado..." />
+                        </div>
+                    </div>
+                    <div id="listaHistorial" class="stack-list"></div>
+                </div>
+
+                <div id="visorRecorridoDetalle" class="card-block hidden"></div>
+            </section>
+
+            <!-- PESTAÑA 5: FICHAS DE IMPRESORAS -->
+            <section id="tab-catalogo" class="tab-panel hidden">
+                <div class="section-header">
+                    <div>
+                        <h2>Catálogo de Fichas Técnicas de Impresoras</h2>
+                        <p>Consulta o agrega fichas de equipos asignados por ubicación.</p>
+                    </div>
+                </div>
+
+                <form id="formAgregarCatalogo" class="card-block">
+                    <h3>Agregar Nueva Ficha de Impresora</h3>
+                    <div class="form-row-3">
+                        <div class="field-group">
+                            <label for="catLugar">Ubicación</label>
+                            <select id="catLugar" required></select>
+                        </div>
+                        <div class="field-group">
+                            <label for="catMarca">Marca</label>
+                            <input type="text" id="catMarca" placeholder="Ej. Canon" required />
+                        </div>
+                        <div class="field-group">
+                            <label for="catModelo">Modelo</label>
+                            <input type="text" id="catModelo" placeholder="Ej. imageFORCE C521" required />
+                        </div>
+                    </div>
+                    <div class="form-row-3">
+                        <div class="field-group">
+                            <label for="catHostname">Hostname</label>
+                            <input type="text" id="catHostname" placeholder="Hostname actual" />
+                        </div>
+                        <div class="field-group">
+                            <label for="catHostnameNew">Hostname New / Cola</label>
+                            <input type="text" id="catHostnameNew" placeholder="Ej. BKL1-FACTN1-1" />
+                        </div>
+                        <div class="field-group">
+                            <label for="catIp">Dirección IP</label>
+                            <input type="text" id="catIp" placeholder="10.10.x.x" />
+                        </div>
+                    </div>
+                    <div class="form-row-3">
+                        <div class="field-group">
+                            <label for="catSerie">Número de Serie</label>
+                            <input type="text" id="catSerie" placeholder="Serie del equipo" />
+                        </div>
+                        <div class="field-group">
+                            <label for="catPin">PIN</label>
+                            <input type="text" id="catPin" placeholder="PIN o sin PIN" />
+                        </div>
+                        <div class="field-group">
+                            <label for="catContrasena">Contraseña</label>
+                            <input type="text" id="catContrasena" placeholder="Clave o SIN CLAVE" />
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Guardar Ficha en Catálogo</button>
+                </form>
+
+                <div id="contenedorCatalogoAreas"></div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODAL SOBREPUESTO DE CAPTURA DE FOTO -->
+    <div id="modalCamara" class="modal-overlay hidden" role="dialog" aria-modal="true"
+        aria-labelledby="tituloModalCamara">
+        <div class="modal-card camera-overlay-card">
+            <div class="area-topbar" style="margin-bottom:6px;">
+                <div>
+                    <h3 id="tituloModalCamara" style="margin:0;">Capturar Foto</h3>
+                    <p id="subtituloModalCamara" class="muted-text" style="margin:2px 0 0;"></p>
+                </div>
+            </div>
+
+            <div id="errorCamaraMsg" class="error-banner hidden" style="margin:8px 0;"></div>
+
+            <div id="contenedorVideoCamara" class="camera-viewport"></div>
+            <canvas id="canvasCapturaCamara" class="hidden"></canvas>
+
+            <div class="camera-actions-bar">
+                <button type="button" id="btnRespaldoArchivoCamara" class="btn btn-ghost btn-sm">
+                    📁 Cámara / Archivo del Equipo
+                </button>
+                <div style="display:flex;gap:8px;">
+                    <button type="button" id="btnCancelarCamara" class="btn btn-ghost btn-sm">Cancelar</button>
+                    <button type="button" id="btnTomarFotoCamara" class="btn btn-primary btn-sm" disabled>Capturar
+                        Foto</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module" src="app.js"></script>
+</body>
+
+</html>
